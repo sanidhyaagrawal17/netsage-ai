@@ -37,8 +37,12 @@ NetSage AI solves this through a five-stage neuro-symbolic pipeline:
 
 **NetSage-Gemma4-E4B v2** is our personally trained, domain-distilled multimodal 4B edge Small Language Model built on **Gemma-4-E4B** and served locally in `Q4_K_M` quantization within a 6 GB VRAM budget via Ollama/GGUF.
 
-- **High-Level Methodology**: Trained via proprietary multi-stage domain distillation from a frontier teacher model and verifier-guided post-training on synthetic network fault scenarios, paired with Multi-Building Fault-Cone v2 context slicing, CEGIS verification, and Zero-VRAM Multi-Vendor Offline RAG.
-- **Weights & Recipe Privacy Notice**: **Model weights, distillation scripts, training datasets, and reward schedules are kept private and are not published in this repository.** The open-source codebase ships the complete application, Digital Twin Studio, deterministic verification engine, Fault-Cone v2 slicer, Zero-VRAM Offline RAG, and pluggable Ollama inference runtime — compatible with any local Ollama/GGUF model configured via `NETSAGE_LLM_MODEL`.
+- **High-Level Methodology**: Trained via proprietary multi-stage domain distillation and verifier-guided post-training on synthetic network fault scenarios, paired with Multi-Building Fault-Cone v2 context slicing, CEGIS verification, and Zero-VRAM Multi-Vendor Offline RAG.
+
+### Reproducibility & IP Scope
+
+- **100% Open & Reproducible Today:** Full FastAPI REST/SSE backend, React 18/Vite Digital Twin Studio, NetworkX Multi-Building Fault-Cone v2 + CEGIS (`campus_engine.py`), deterministic L1–L7 semantic verifier (`checker.py`), RFC 1812 constraint guard (`constraint_guard.py`), zero-VRAM SQLite FTS5 multi-vendor RAG (`rag_engine.py`), strict JSON-schema prompt contracts (`training/prompts.py`), `models/Modelfile`, and all `110/110` fresh-clone-safe `pytest` tests — runnable end-to-end with any local Ollama model via `NETSAGE_LLM_MODEL`.
+- **Intentionally Private:** Custom distilled weights (`NetSage-Gemma4-E4B v2`), synthetic dataset generation, and the multi-stage distillation/post-training pipeline.
 
 ### Key Measured Performance
 
@@ -51,6 +55,10 @@ NetSage AI solves this through a five-stage neuro-symbolic pipeline:
 | **Campus Fault-Cone v2 + CEGIS** (21 devices, 3×4) | Raw → v1 → v1+CEGIS → **v2+CEGIS** (vs Bounded CoT) | `15.0%` → `85.0%` → `90.0%` → **`100.0%` (20/20, 0 regressions)** vs `80.0%` |
 | **Zero-VRAM Multi-Vendor RAG** (SQLite FTS5) | CLI coverage / Unseen non-Cisco vendors | `58.8%` → **`83.3%`** (`+24.6 pp`) / `53.3%` → **`73.3%`** |
 | **Vision vs Dual-PSM OCR** (20 captures) | Overall / Degraded captures | **`40.0%`** vs `25.0%` / **`40.0%`** vs `0.0%` |
+
+> **Why Quantization Safety Matters (`Q4_K_M` vs `Q3_K_S`):** Under a 6 GB VRAM budget, `Q4_K_M` achieves **`73.0%`** overall (`100.0%` diagnosis JSON/schema pass, `97.5%` `RemediationConstraintGuard` pass, `88.5%` mean CLI coverage), whereas `Q3_K_S` collapses to **`3.0%`**.
+> Across the 100 held-out cases, `Q3_K_S` produced `40/100` empty outputs (premature EOS), `20/100` JSON/fenced-block parse failures, and `19/100` hallucinated/prose CLI commands blocked by `RemediationConstraintGuard` — maintaining `80/80` zero collateral regressions.
+> See the full mutually exclusive breakdown and sanitized side-by-side examples in [docs/benchmark_results.md](docs/benchmark_results.md#quantization-failure-mode-analysis-q4_k_m-vs-q3_k_s).
 
 ---
 
@@ -117,6 +125,13 @@ For full breakdown tables across NetSage-Bench, `NetSage-Gemma4-E4B v2`, Campus 
 ---
 
 ## Quickstart & Installation
+
+### Verify Without GPU / Custom Weights (<60 Seconds)
+```bash
+pytest -q test_campus_and_rag.py test_checker.py test_constraint_guard.py test_db_and_guard.py test_digital_twin_upgrade.py test_topology_graph.py test_twin_tools.py
+python evaluate_benchmark.py
+python server.py   # Opens offline Digital Twin Studio & deterministic verifier at http://127.0.0.1:8001
+```
 
 ### 1. Prerequisites
 - **Python 3.10+**
@@ -187,7 +202,7 @@ netsage-ai/
     └── System_Architecture_Table.csv
 ```
 
-> **Note:** Private distillation scripts, training datasets, reward schedules, and custom `NetSage-Gemma4-E4B v2` weights are intentionally excluded from this repository.
+> **Note:** Private distillation scripts, synthetic dataset generation, and custom `NetSage-Gemma4-E4B v2` weights are intentionally excluded from this repository.
 
 ---
 

@@ -7,7 +7,10 @@
 - **Zero-VRAM Multi-Vendor Offline RAG (`SQLite FTS5`, `1.84 ms` CPU, `0 MB` VRAM)**: CLI remediation coverage **`58.8%` → `83.3%`** (`+24.6 pp`); unseen non-Cisco vendors **`53.3%` → `73.3%`**.
 - **Multimodal Vision vs Dual-PSM OCR (20 captures)**: Native Vision **`40.0%`** vs OCR **`25.0%`** (degraded captures: **`40.0%` vs `0.0%`**).
 
-> **Model & Recipe Privacy Note:** `NetSage-Gemma4-E4B v2` was trained via proprietary multi-stage domain distillation from a frontier teacher model and verifier-guided post-training on synthetic network fault scenarios. Model weights, distillation scripts, training datasets, and reward schedules are kept private and are not published. The open-source repository provides the full application, Digital Twin Studio, deterministic engine, Fault-Cone v2, CEGIS verifier, Zero-VRAM RAG, and pluggable Ollama/GGUF runtime (`NETSAGE_LLM_MODEL`).
+## Reproducibility & IP Scope
+
+- **100% Open & Reproducible Today:** Full FastAPI REST/SSE backend, React 18/Vite Digital Twin Studio, NetworkX Multi-Building Fault-Cone v2 + CEGIS (`campus_engine.py`), deterministic L1–L7 semantic verifier (`checker.py`), RFC 1812 constraint guard (`constraint_guard.py`), zero-VRAM SQLite FTS5 multi-vendor RAG (`rag_engine.py`), strict JSON-schema prompt contracts (`training/prompts.py`), `models/Modelfile`, and all `110/110` fresh-clone-safe `pytest` tests — runnable end-to-end with any local Ollama model via `NETSAGE_LLM_MODEL`.
+- **Intentionally Private:** Custom distilled weights (`NetSage-Gemma4-E4B v2`), synthetic dataset generation, and the multi-stage distillation/post-training pipeline.
 
 ---
 
@@ -51,14 +54,45 @@ Evaluated on 100 held-out diagnostic and copilot cases comparing our personally 
 | **NetSage-Gemma4-E4B v2** (`Q4_K_M`, Ollama/GGUF) | **`73.0%`** | `+13.0 pp` | Recommended local edge deployment (fits in 6 GB VRAM budget) |
 | **NetSage-Gemma4-E4B v2** (`Q3_K_S`) | `3.0%` | `-57.0 pp` | Severe quantization collapse on structured CLI/JSON output |
 
-### Sub-Category Breakdown (`NetSage-Gemma4-E4B v2`, BF16)
+### Sub-Category Breakdown (`NetSage-Gemma4-E4B v2`, BF16 vs `Q4_K_M` vs `Q3_K_S`)
 
-| Metric | Score |
-| :--- | :--- |
-| **Copilot Mode** | **`90.0%`** |
-| **Multi-Fault Diagnostics** | **`88.5%`** |
-| **Constraint-Guard Compliance** | **`98.8%`** |
-| **Reasoning Quality** | **`4.83 / 5.0`** |
+| Metric | BF16 | `Q4_K_M` (6 GB VRAM) | `Q3_K_S` (6 GB VRAM) |
+| :--- | :--- | :--- | :--- |
+| **Overall Held-Out Score (`n=100`)** | **`86.0%`** | **`73/100` (`73.0%`)** | `3/100` (`3.0%`) |
+| **Diagnosis (`n=80`)** | **`85.0%`** | **`60/80` (`75.0%`)** | `1/80` (`1.25%`) |
+| **Multi-Fault Diagnostics (`n=26`)** | **`88.5%`** | **`76.9%`** | `0.0%` |
+| **Copilot Mode (`n=20`)** | **`90.0%`** | **`13/20` (`65.0%`)** | `2/20` (`10.0%`) |
+| **Diag JSON / Schema Pass (`n=80`)** | **`100.0%`** | **`80/80` (`100.0%`)** | `33/80` (`41.25%`) |
+| **Verbatim Quote Accuracy (`n=80`)** | **`100.0%`** | **`79/80` (`98.75%`)** | `26/80` (`32.5%`) |
+| **Constraint-Guard Compliance (`n=80`)** | **`98.8%` (`98.75%`)** | **`78/80` (`97.5%`)** | `14/80` (`17.5%`) |
+| **OSI Layer Accuracy (`n=80`)** | **`98.8%` (`98.75%`)** | **`78/80` (`97.5%`)** | `30/80` (`37.5%`) |
+| **Mean CLI Coverage (`n=80`)** | **`91.7%`** | **`88.5%`** | `12.5%` (`65/80` scored `0.0`) |
+| **Collateral Regressions (`n=80`)** | — | **`0` (`80/80` zero regressions)** | **`0` (`80/80` zero regressions)** |
+| **Reasoning Rubric (`BF16`)** | **`4.83 / 5.0`** | — | — |
+
+### Quantization Failure-Mode Analysis (Q4_K_M vs Q3_K_S)
+
+Mutually exclusive failure-mode breakdown across all `100` held-out cases (`80` Diagnosis + `20` Copilot; disjoint counts summing to `100`):
+
+| Mutually Exclusive Outcome | `Q4_K_M` Diag (`n=80`) | `Q4_K_M` Copilot (`n=20`) | `Q4_K_M` Total (`n=100`) | `Q3_K_S` Diag (`n=80`) | `Q3_K_S` Copilot (`n=20`) | `Q3_K_S` Total (`n=100`) |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| **Pass (`strict_pass`)** | **`60`** | **`13`** | **`73`** | `1` | `2` | `3` |
+| **Empty output (premature EOS)** | `0` | `0` | `0` | `40` | `0` | `40` |
+| **Non-empty JSON / fenced-block parse failure** | `0` | `1` | `1` | `7` | `13` | `20` |
+| **Valid JSON, blocked by `RemediationConstraintGuard` (hallucinated/prose CLI syntax)** | `2` | `0` | `2` | `19` | `0` | `19` |
+| **Valid JSON & Guard, missed OSI layer / verbatim quote / CLI coverage / concept** | `18` | `6` | `24` | `13` | `5` | `18` |
+| **Total** | **`80`** | **`20`** | **`100`** | **`80`** | **`20`** | **`100`** |
+
+> **Summary Guard & Schema Telemetry:** `Q4_K_M` achieves **`80/80` (`100.0%`)** diagnosis JSON/schema pass, **`78/80` (`97.5%`)** `RemediationConstraintGuard` pass, **`88.5%`** mean CLI coverage, and **`80/80`** zero collateral regressions. `Q3_K_S` drops to **`33/80` (`41.25%`)** JSON/schema pass, **`14/80` (`17.5%`)** guard pass, and **`12.5%`** mean CLI coverage (`65/80` scored `0.0`), while `RemediationConstraintGuard` still preserves **`80/80`** zero collateral regressions.
+
+#### Sanitized Side-by-Side Examples (Both PASS under BF16 & `Q4_K_M`, FAIL under `Q3_K_S`)
+
+| Case | Scenario | `Q4_K_M` (`6 GB VRAM`) | `Q3_K_S` (`6 GB VRAM`) |
+| :--- | :--- | :--- | :--- |
+| **`EVAL-003`** | **Data Link** — Native VLAN mismatch on 802.1Q trunk `Gi0/24` between `CORE-A` (VLAN 88) and `CORE-B` (VLAN 1) | **`PASS` (`0` violations):** Emitted valid strict JSON (`case_id: "EVAL-003"`, `osi_layer: "Data Link"`), verbatim `%CDP-4-NATIVE_VLAN_MISMATCH` evidence quote, and valid Cisco IOS trunk native VLAN remediation commands. | **`FAIL` (JSON parse collapse):** Began emitting a valid-looking root cause string (`"Native VLAN mismatch on the 802.1Q trunk link..."`) then broke JSON syntax/truncated mid-object (`json_valid=False`, `schema_ok=False`, `guard_ok=False`, `cli_coverage=0.0`). |
+| **`EVAL-005`** | **Data Link** — BPDU Guard `err-disabled` port `Fa0/7` on `EDGE-SW3` | **`PASS` (`0` violations):** Emitted valid strict JSON identifying the rogue downstream switch triggering BPDU Guard on `Fa0/7` with valid port recovery CLI commands. | **`FAIL` (Hallucinated/prose CLI blocked by Guard):** Passed JSON schema (`json_valid=True`, `layer_ok=True`) but drifted `case_id` to an unrelated placeholder ID and placed full English prose sentences inside the CLI command array (`"If the port is intended for end-user devices (access port), ensure it is not part of the proper access VLAN..."`). `RemediationConstraintGuard` rejected the malformed CLI syntax (`guard_ok=False`, `cli_coverage=0.0`, `0` collateral regressions). |
+
+**Engineering Takeaway:** This empirical collapse under aggressive 3-bit quantization (`40/100` empty outputs, `20/100` parse failures, and `19/100` hallucinated/prose CLI outputs blocked by `RemediationConstraintGuard`) is the exact reason NetSage enforces a **neuro-symbolic deterministic verifier + CEGIS constraint-guard loop** rather than trusting raw edge SLM output.
 
 ---
 
