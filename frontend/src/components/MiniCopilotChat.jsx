@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useLayoutEffect, useRef } from 'react';
-import { Send, Sparkles, Loader2, Bot, ChevronRight, Check, Brain, Square, Edit2, ChevronLeft } from 'lucide-react';
+import { Send, Sparkles, Loader2, Bot, ChevronRight, Check, Brain, Square, Edit2, ChevronLeft, X } from 'lucide-react';
 import { Button } from './ui/button';
 import { useAppContext } from '../context/AppContext';
 import { toast } from 'sonner';
@@ -9,7 +9,11 @@ import { cn } from '../lib/utils';
 export default function MiniCopilotChat({ isPiP = false }) {
   const { state, dispatch } = useAppContext();
   const [inputMessage, setInputMessage] = useState('');
+  const [attachedImage, setAttachedImage] = useState(null);
   const [isOcrLoading, setIsOcrLoading] = useState(false);
+  const isVisionModel =
+    (state.visionModels || []).includes(state.currentModel) ||
+    /gemma-?4|vision|llava|vl/i.test(state.currentModel || '');
   const [isStreaming, setIsStreaming] = useState(false);
   const textareaRef = useRef(null);
 
@@ -28,10 +32,48 @@ export default function MiniCopilotChat({ isPiP = false }) {
   const [editText, setEditText] = useState('');
 
   
+  const handlePaste = async (e) => {
+    if (e.clipboardData?.files && e.clipboardData.files.length > 0) {
+      const file = e.clipboardData.files[0];
+      if (file.type.startsWith('image/')) {
+        e.preventDefault();
+        if (isVisionModel) {
+          const reader = new FileReader();
+          reader.onload = () => {
+            const dataUrl = String(reader.result || '');
+            const base64 = dataUrl.includes(',') ? dataUrl.split(',')[1] : dataUrl;
+            setAttachedImage({ name: file.name || 'screenshot.png', dataUrl, base64 });
+            toast.success(`Screenshot attached for Native Vision (${state.currentModel})`);
+          };
+          reader.readAsDataURL(file);
+          return;
+        }
+        setIsOcrLoading(true);
+        toast.info('Extracting network topology & CLI from image...');
+        const formData = new FormData();
+        formData.append('file', file);
+        try {
+          const res = await fetch('/api/ocr', { method: 'POST', body: formData });
+          const json = await res.json();
+          if (json.success) {
+            setInputMessage((prev) => (prev ? prev + '\n\n' : '') + json.text);
+            toast.success('Visual OCR Transcription Successful');
+          } else {
+            toast.error(json.text || 'OCR Extraction Failed');
+          }
+        } catch (err) {
+          toast.error('Network error during OCR');
+        } finally {
+          setIsOcrLoading(false);
+        }
+      }
+    }
+  };
+
   // Auto-trigger copilot from global state
   useEffect(() => {
     if (state.pendingCopilotPrompt && !isStreaming) {
-      handleSendMessage(state.pendingCopilotPrompt);
+      sendMessage(state.pendingCopilotPrompt);
       dispatch({ type: 'SET_COPILOT_PROMPT', payload: null });
     }
   }, [state.pendingCopilotPrompt, isStreaming]);
@@ -79,11 +121,13 @@ export default function MiniCopilotChat({ isPiP = false }) {
   };
 
   const sendMessage = async (textToSend, isBranch = false, branchUserIdx = null) => {
-    const query = textToSend || inputMessage;
+    const query = textToSend || inputMessage || (attachedImage ? 'Analyze this Packet Tracer screenshot.' : '');
     if (!query || !query.trim() || isStreaming) return;
+    const pendingImg = attachedImage;
 
     if (!isBranch) {
-      if (typeof overrideMsg !== 'string') setInputMessage('');
+      setInputMessage('');
+      setAttachedImage(null);
     }
     isAutoScrollEnabled.current = true;
 
@@ -160,6 +204,7 @@ export default function MiniCopilotChat({ isPiP = false }) {
           context: activeContext,
           history: historyPayload,
           model_name: state.currentModel,
+          images: pendingImg ? [pendingImg.base64] : undefined,
         })
       });
 
@@ -174,11 +219,14 @@ export default function MiniCopilotChat({ isPiP = false }) {
       let done = false;
 
       let lastDispatch = 0;
+      let sseBuffer = '';
       while (!done) {
         const { value, done: readerDone } = await reader.read();
         if (readerDone) break;
         const chunk = decoder.decode(value, { stream: true });
-        const lines = chunk.split('\n');
+        sseBuffer += chunk;
+        const lines = sseBuffer.split('\n');
+        sseBuffer = lines.pop() || '';
         for (const line of lines) {
           if (line.startsWith('data: ')) {
             const dataStr = line.slice(6);
@@ -192,6 +240,14 @@ export default function MiniCopilotChat({ isPiP = false }) {
                 if (now - lastDispatch > 40) {
                   lastDispatch = now;
                   dispatch({ type: 'UPDATE_LAST_CHAT_MESSAGE', payload: streamedAnswer });
+                }
+              } else if (event.type === 'topology_update') {
+                if (event.detail) {
+                  window.dispatchEvent(new CustomEvent('netsage:topology-updated', { detail: event.detail }));
+                  toast.success(event.message || 'Digital Twin updated live by Copilot');
+                  if (event.open_modal || event.mutation_action === 'BUILD_TOPOLOGY') {
+                    dispatch({ type: 'OPEN_TOPOLOGY_MODAL' });
+                  }
                 }
               } else if (event.type === 'done') {
                 done = true;
@@ -418,7 +474,14 @@ export default function MiniCopilotChat({ isPiP = false }) {
       </div>
 
       {/* Input Box */}
-      <div className="p-2 border-t border-border bg-muted/20 flex-shrink-0">
+      <div className="p-2 border-t border-border bg-muted/20 flex-shrink-0 space-y-1.5">
+        {attachedImage && (
+          <div className="flex items-center gap-1.5 px-2 py-1 rounded-lg bg-violet-500/10 border border-violet-500/30 text-violet-200 text-[10px]">
+            <img src={attachedImage.dataUrl} alt={attachedImage.name} className="w-5 h-5 rounded object-cover" />
+            <span className="font-mono truncate flex-1">{attachedImage.name}</span>
+            <button onClick={() => setAttachedImage(null)} className="hover:text-white"><X size={10} /></button>
+          </div>
+        )}
         <div className="flex items-center gap-1.5 p-1 rounded-xl bg-background border border-border focus-within:border-primary/50 transition-colors shadow-inner">
           <textarea ref={textareaRef} 
             rows={1}

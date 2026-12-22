@@ -49,7 +49,7 @@ export default function AuditView() {
 
   // Latency over time
   const latencyData = data.map((row, idx) => ({
-    name: Case ,
+    name: `Case ${idx + 1}`,
     latency: row.inference_time_ms
   }));
 
@@ -112,7 +112,7 @@ export default function AuditView() {
                   <Users size={18} /> <h3 className="font-semibold text-sm">Human Acceptance Rate</h3>
                 </div>
                 <p className="text-4xl font-bold text-emerald-400">
-                  {((decisionCount['Accepted'] || 0) / totalCases * 100).toFixed(1)}%
+                  {((((decisionCount['Accepted'] || 0) + (decisionCount['Approved'] || 0)) / totalCases) * 100).toFixed(1)}%
                 </p>
               </div>
             </div>
@@ -129,7 +129,7 @@ export default function AuditView() {
                       <XAxis dataKey="name" stroke="#888" />
                       <YAxis stroke="#888" allowDecimals={false} />
                       <Tooltip contentStyle={{ backgroundColor: '#18181b', borderColor: '#27272a', borderRadius: '8px' }} />
-                      <Bar dataKey="count" fill="#3b82f6" radius={[4, 4, 0, 0]} />
+                      <Bar dataKey="count" fill="#3b82f6" radius={[4, 4, 0, 0]} isAnimationActive={false} />
                     </BarChart>
                   </ResponsiveContainer>
                 </div>
@@ -144,18 +144,21 @@ export default function AuditView() {
                       <Pie
                         data={severityData}
                         cx="50%"
-                        cy="50%"
-                        innerRadius={60}
+                        cy="46%"
+                        innerRadius={56}
                         outerRadius={80}
-                        paddingAngle={5}
+                        paddingAngle={4}
                         dataKey="value"
+                        stroke="#090d16"
+                        strokeWidth={2}
+                        isAnimationActive={false}
                       >
                         {severityData.map((entry, index) => (
                             <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
                         ))}
                       </Pie>
                       <Tooltip contentStyle={{ backgroundColor: '#18181b', borderColor: '#27272a', borderRadius: '8px' }} />
-                      <Legend />
+                      <Legend verticalAlign="bottom" height={28} />
                     </PieChart>
                   </ResponsiveContainer>
                 </div>
@@ -172,7 +175,7 @@ export default function AuditView() {
                       <XAxis dataKey="name" stroke="#888" hide={true} />
                       <YAxis stroke="#888" />
                       <Tooltip contentStyle={{ backgroundColor: '#18181b', borderColor: '#27272a', borderRadius: '8px' }} />
-                      <Line type="monotone" dataKey="latency" stroke="#10b981" strokeWidth={2} dot={false} />
+                      <Line type="monotone" dataKey="latency" stroke="#10b981" strokeWidth={2} dot={false} isAnimationActive={false} />
                     </LineChart>
                   </ResponsiveContainer>
                 </div>

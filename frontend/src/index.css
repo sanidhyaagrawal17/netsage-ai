@@ -44,6 +44,7 @@
 
 @layer base {
   :root {
+    color-scheme: light;
     --background: 0 0% 99%;
     --foreground: 240 10% 4%;
     --card: 0 0% 100%;
@@ -67,6 +68,7 @@
   }
 
   [data-theme="dark"] {
+    color-scheme: dark;
     --background: 0 0% 0%;
     --foreground: 0 0% 98%;
     --card: 0 0% 4.5%;
@@ -95,7 +97,6 @@
   }
   body {
     @apply bg-background text-foreground selection:bg-primary/25 selection:text-primary-foreground;
-    background-color: #000000;
     font-feature-settings: "cv02", "cv03", "cv04", "cv11";
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
@@ -136,18 +137,22 @@
 }
 
 /* Minimalist Scrollbars */
+:root {
+  --scrollbar-thumb: rgba(0, 0, 0, 0.2);
+  --scrollbar-track: transparent;
+}
+[data-theme="dark"] {
+  --scrollbar-thumb: rgba(255, 255, 255, 0.16);
+  --scrollbar-track: transparent;
+}
 * {
-  scrollbar-width: thin;
-  scrollbar-color: transparent transparent;
+  scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
 }
-*:hover {
-  scrollbar-color: rgba(255, 255, 255, 0.12) transparent;
+@supports not (scrollbar-color: auto) {
+  ::-webkit-scrollbar { width: 6px; height: 6px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: var(--scrollbar-thumb); border-radius: 9999px; }
 }
-::-webkit-scrollbar { width: 5px; height: 5px; }
-::-webkit-scrollbar-track { background: transparent; }
-::-webkit-scrollbar-thumb { background: transparent; border-radius: 9999px; }
-*:hover::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.12); }
-*:hover::-webkit-scrollbar-thumb:hover { background: rgba(255, 255, 255, 0.28); }
 
 .scrollbar-none {
   scrollbar-width: none !important;
@@ -204,4 +209,58 @@
 }
 .pip-window-body::-webkit-scrollbar-thumb:hover {
   background: rgba(255, 255, 255, 0.5);
+}
+
+/* Enhanced iOS Glassmorphism & Cisco Terminal Glows */
+.glass-card {
+  background: rgba(15, 18, 28, 0.72);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  box-shadow: 0 10px 30px -10px rgba(0, 0, 0, 0.6), inset 0 1px 0 0 rgba(255, 255, 255, 0.1);
+  transition: all 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.glass-card:hover {
+  border-color: rgba(56, 189, 248, 0.25);
+  box-shadow: 0 14px 40px -10px rgba(0, 0, 0, 0.75), 0 0 24px rgba(56, 189, 248, 0.12), inset 0 1px 0 0 rgba(255, 255, 255, 0.18);
+}
+
+.cisco-terminal-window {
+  background: #080a10;
+  border: 1px solid rgba(56, 189, 248, 0.18);
+  box-shadow: 0 20px 50px -15px rgba(0, 0, 0, 0.9), 0 0 30px rgba(14, 165, 233, 0.08);
+}
+
+.glow-pill-active {
+  background: rgba(56, 189, 248, 0.15);
+  border: 1px solid rgba(56, 189, 248, 0.35);
+  box-shadow: 0 0 16px rgba(56, 189, 248, 0.2);
+}
+
+.glow-emerald-active {
+  background: rgba(16, 185, 129, 0.15);
+  border: 1px solid rgba(16, 185, 129, 0.35);
+  box-shadow: 0 0 16px rgba(16, 185, 129, 0.2);
+}
+
+.glow-rose-active {
+  background: rgba(244, 63, 94, 0.15);
+  border: 1px solid rgba(244, 63, 94, 0.35);
+  box-shadow: 0 0 16px rgba(244, 63, 94, 0.2);
+}
+
+/* Pure CSS Hardware-Accelerated Border Beam */
+@keyframes border-beam-dash {
+  0% {
+    stroke-dashoffset: 0;
+  }
+  100% {
+    stroke-dashoffset: -800;
+  }
+}
+
+.animate-border-beam-dash {
+  animation: border-beam-dash 8s linear infinite;
+  will-change: stroke-dashoffset;
 }

@@ -545,16 +545,49 @@ def check_l7_services(show_output: str) -> List[Dict[str, Any]]:
         })
 
     # 3. DNS Server Configured / Misconfiguration Check
-    if "dns-server" in show_output or "DNS Servers" in show_output:
-        dns_match = re.search(r"dns-server\s+([0-9\.]+)", show_output, re.IGNORECASE) or re.search(r"DNS Servers[^\n:]*:\s*([0-9\.]+)", show_output, re.IGNORECASE)
-        if dns_match:
+    standard_public_dns = {
+        "8.8.8.8", "8.8.4.4", "1.1.1.1", "1.0.0.1",
+        "9.9.9.9", "208.67.222.222", "208.67.220.220",
+    }
+    if "dns-server" in show_output or "DNS Servers" in show_output or any(
+        kw in show_output.lower()
+        for kw in ("unknown host", "unrecognized host", "name lookup failed", "dns request timed out", "offline")
+    ):
+        dhcp_dns_matches = re.findall(r"dns-server\s+([0-9]+\.[0-9]+\.[0-9]+\.[0-9]+)", show_output, re.IGNORECASE)
+        host_dns_matches = re.findall(r"DNS Servers[^\n:]*:\s*([0-9]+\.[0-9]+\.[0-9]+\.[0-9]+)", show_output, re.IGNORECASE)
+        has_dns_failure_kw = any(
+            kw in show_output.lower()
+            for kw in ("unknown host", "unrecognized host", "name lookup failed", "dns request timed out", "offline")
+        )
+        has_local_dns_server = bool(re.search(r"^\s*ip\s+dns\s+server\b", show_output, re.IGNORECASE | re.MULTILINE))
+
+        def _is_non_public_dns(ip_str: str) -> bool:
+            try:
+                addr = ipaddress.IPv4Address(ip_str)
+                return addr.is_private or ip_str not in standard_public_dns
+            except ValueError:
+                return ip_str not in standard_public_dns
+
+        all_dns_ips = host_dns_matches + dhcp_dns_matches
+        non_public_ips = [ip for ip in all_dns_ips if _is_non_public_dns(ip)]
+        non_public_dhcp_ips = [ip for ip in dhcp_dns_matches if ip not in standard_public_dns]
+
+        trigger_a = bool((host_dns_matches or has_dns_failure_kw) and non_public_ips)
+        trigger_b = bool(non_public_dhcp_ips and not has_local_dns_server)
+
+        if trigger_a or trigger_b:
+            flagged_ip = (non_public_ips or non_public_dhcp_ips)[0]
+            dns_match = re.search(r"dns-server\s+([0-9\.]+)", show_output, re.IGNORECASE) or re.search(
+                r"DNS Servers[^\n:]*:\s*([0-9\.]+)", show_output, re.IGNORECASE
+            )
+            evidence = dns_match.group(0).strip() if dns_match else f"DNS server {flagged_ip}"
             anomalies.append({
                 "rule_id": "RULE-DNS-SERVER-CHECK",
                 "layer": "Application",
                 "severity": "High",
-                "title": f"DNS Server Configuration Check ({dns_match.group(1)})",
-                "description": f"Configured DNS server IP is {dns_match.group(1)}; verify reachability and name resolution service.",
-                "evidence_snippet": dns_match.group(0).strip(),
+                "title": f"DNS Server Configuration Check ({flagged_ip})",
+                "description": f"Configured DNS server IP is {flagged_ip}; verify reachability and name resolution service.",
+                "evidence_snippet": evidence,
             })
 
     # 4. NTP Out of Sync / Stratum 16

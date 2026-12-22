@@ -36,7 +36,7 @@ Cisco Packet Tracer is the global standard for CCNA and computer networking educ
         v                               v                               v
 +-------------------+       +--------------------+      +-----------------------+
 | OCR Vision Engine |       | Deterministic Rule |      | Local SLM Diagnostics |
-| (Tesseract 5.4+)  |       | Engine (Layer 2-7) |      | (Ollama / Qwen / LLM) |
+| (Tesseract 5.4+)  |       | Engine (Layer 2-7) |      | (NetSage-Gemma4-E4B)  |
 +-------------------+       +--------------------+      +-----------------------+
         |                               |                               |
         | Screenshot Parsing            | Hard Heuristics Check         | Root-Cause Analysis
@@ -66,9 +66,11 @@ Cisco Packet Tracer is the global standard for CCNA and computer networking educ
   - **Layer 4 (Transport) & Layer 7 (Application)**: ACL blockages, DHCP pool exhaustion, DNS/NAT misconfigurations.
 - Outputs structured fault codes and remediation rules prior to AI synthesis.
 
-### Module 3: Local SLM Diagnostic & Copilot Engine (`llm_engine.py`)
-- Powered by localized Small Language Models via Ollama (e.g., `qwen2.5-coder:3b` or `llama3.1:8b`).
-- **Stealth Pre-Warming**: Silently loads weights into RAM during backend initialization to eliminate cold-start latency.
+### Module 3: Custom Distilled Edge SLM & Copilot Engine (`llm_engine.py`)
+- Powered by **`NetSage-Gemma4-E4B v2`**, our personally trained, domain-distilled multimodal 4B edge SLM built on Gemma-4-E4B and deployed locally via Ollama/GGUF in `Q4_K_M` within a 6 GB VRAM budget.
+- **High-Level Methodology**: Produced via proprietary multi-stage domain distillation from a frontier teacher model and verifier-guided post-training on synthetic network fault scenarios, paired with Multi-Building Fault-Cone v2 context slicing, CEGIS verification, and Zero-VRAM Multi-Vendor Offline RAG. *(Model weights, distillation scripts, training datasets, and reward schedules are kept private; the open-source runtime supports any local Ollama/GGUF model via `NETSAGE_LLM_MODEL`.)*
+- **Verified Highlights**: **`86.0%`** held-out 100-case eval (BF16) vs `60.0%` base Gemma-4-E4B (**`+26.0 pp`**, *p* < 0.0001); Copilot **`90.0%`**, Multi-Fault **`88.5%`**, Constraint-Guard compliance **`98.8%`**, Reasoning **`4.83/5.0`**; Edge `Q4_K_M` **`73.0%`**.
+- **Stealth Pre-Warming**: Silently loads weights into memory during backend initialization to eliminate cold-start latency.
 - **Hierarchical Network Analysis**: Formulates structured, pedagogical responses with root cause breakdowns, exact Cisco IOS commands, and verification steps.
 
 ### Module 4: Responsible AI & HITL Audit Dashboard
@@ -96,4 +98,4 @@ While the active production release relies on the non-invasive OCR Vision and CL
 - **Frontend**: React 18, Vite 5, TailwindCSS, Lucide React, Sonner Toasts.
 - **Backend**: Python 3.10+, FastAPI, Uvicorn, Pydantic, Pandas.
 - **Vision / OCR**: Google Tesseract OCR 5.4+, Pillow (PIL).
-- **AI Inference**: Ollama Local Runtime (`qwen2.5-coder:3b`, `llama3.1:8b`).
+- **AI Inference**: Ollama / GGUF Local Edge Runtime — **`NetSage-Gemma4-E4B v2`** (`Q4_K_M`, 6 GB VRAM budget; pluggable via `NETSAGE_LLM_MODEL` for any local Ollama model).

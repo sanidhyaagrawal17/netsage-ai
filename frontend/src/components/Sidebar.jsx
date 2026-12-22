@@ -10,11 +10,14 @@ import {
   Moon, 
   PanelLeftClose, 
   PanelLeft,
+  Search,
   GripVertical,
   ExternalLink,
   Pin,
   Sparkles,
-  Move
+  Bot,
+  Move,
+  Network
 } from 'lucide-react';
 import { useAppContext } from '../context/AppContext';
 import { Button } from './ui/button';
@@ -114,19 +117,85 @@ export default function Sidebar() {
               </Button>
             </TooltipTrigger>
             <TooltipContent side="right">
-              {isCollapsed ? 'Expand Sidebar' : 'Collapse Sidebar'}
+              {isCollapsed ? 'Expand Sidebar (Ctrl+B)' : 'Collapse Sidebar (Ctrl+B)'}
             </TooltipContent>
           </Tooltip>
         </div>
         
         {/* Navigation Items */}
         <nav className="flex-1 px-2 py-4 space-y-1 overflow-y-auto scrollbar-none">
+          {/* Spotlight Search Trigger */}
+          {isCollapsed ? (
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <button
+                  onClick={() => {
+                    const e = new KeyboardEvent('keydown', { key: 'k', ctrlKey: true });
+                    document.dispatchEvent(e);
+                  }}
+                  className="flex items-center w-full rounded-xl text-xs text-muted-foreground hover:text-foreground bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.06] transition-all mb-3 justify-center h-10 px-0"
+                  aria-label="Spotlight Search (Ctrl + K)"
+                >
+                  <Search size={14} className="text-zinc-400" />
+                </button>
+              </TooltipTrigger>
+              <TooltipContent side="right">Spotlight Search (Ctrl+K)</TooltipContent>
+            </Tooltip>
+          ) : (
+            <button
+              onClick={() => {
+                const e = new KeyboardEvent('keydown', { key: 'k', ctrlKey: true });
+                document.dispatchEvent(e);
+              }}
+              className="flex items-center w-full rounded-xl text-xs text-muted-foreground hover:text-foreground bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.06] transition-all mb-3 justify-between px-3 py-2"
+              title="Spotlight Search (Ctrl + K)"
+            >
+              <div className="flex items-center gap-2">
+                <Search size={14} className="text-zinc-400" />
+                <span>Search...</span>
+              </div>
+              <kbd className="px-1.5 py-0.5 rounded bg-zinc-800 text-[10px] font-mono text-zinc-400 border border-zinc-700">Ctrl K</kbd>
+            </button>
+          )}
+
+          {/* Digital Twin Topology Trigger */}
+          {isCollapsed ? (
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <button
+                  onClick={() => dispatch({ type: state.isTopologyModalOpen ? 'CLOSE_TOPOLOGY_MODAL' : 'OPEN_TOPOLOGY_MODAL' })}
+                  aria-pressed={!!state.isTopologyModalOpen}
+                  className={cn("flex items-center w-full rounded-xl text-xs text-sky-400 hover:text-white bg-sky-500/10 hover:bg-sky-500/20 border border-sky-500/30 transition-all mb-3 justify-center h-10 px-0", state.isTopologyModalOpen && "bg-sky-500/30 text-white border-sky-400 shadow-[0_0_14px_rgba(56,189,248,0.4)]")}
+                  aria-label="Digital Twin Topology"
+                >
+                  <Network size={15} className="text-sky-400 animate-pulse" />
+                </button>
+              </TooltipTrigger>
+              <TooltipContent side="right">Digital Twin Topology (0 MB VRAM)</TooltipContent>
+            </Tooltip>
+          ) : (
+            <button
+              onClick={() => dispatch({ type: state.isTopologyModalOpen ? 'CLOSE_TOPOLOGY_MODAL' : 'OPEN_TOPOLOGY_MODAL' })}
+                  aria-pressed={!!state.isTopologyModalOpen}
+              className={cn("flex items-center w-full rounded-xl text-xs text-sky-400 hover:text-white bg-sky-500/10 hover:bg-sky-500/20 border border-sky-500/30 transition-all mb-3 justify-between px-3 py-2", state.isTopologyModalOpen && "bg-sky-500/30 text-white border-sky-400 shadow-[0_0_14px_rgba(56,189,248,0.4)]")}
+              title="Open Digital Twin Topology (G = (V, E, Φ))"
+            >
+              <div className="flex items-center gap-2">
+                <Network size={15} className="text-sky-400 animate-pulse" />
+                <span className="font-semibold">Digital Twin</span>
+              </div>
+              <span className="text-[9px] font-mono uppercase bg-sky-500/20 text-sky-300 px-1.5 py-0.5 rounded border border-sky-500/30">{state.isTopologyModalOpen ? 'Studio On' : '0 MB VRAM'}</span>
+            </button>
+          )}
+
           {navItems.map((item) => {
             const isActive = state.activeView === item.id;
             const buttonContent = (
               <button
                 key={item.id}
                 onClick={() => dispatch({ type: 'SET_ACTIVE_VIEW', payload: item.id })}
+                aria-label={item.label}
+                data-tab-id={item.id}
                 className={cn(
                   "relative flex items-center w-full rounded-xl text-xs font-medium transition-all duration-150",
                   isCollapsed ? "justify-center h-10 px-0" : "gap-3 px-3 py-2.5",
@@ -175,6 +244,47 @@ export default function Sidebar() {
 
             return buttonContent;
           })}
+          {/* Dedicated Copilot Toggle Button */}
+          <div className="pt-2 mt-2 border-t border-border/40">
+            {isCollapsed ? (
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <button
+                    onClick={() => dispatch({ type: 'SET_COPILOT_OPEN', payload: !state.isCopilotOpen })}
+                    className={cn(
+                      "relative flex items-center w-full rounded-xl text-xs font-medium transition-all duration-150 justify-center h-10 px-0",
+                      state.isCopilotOpen 
+                        ? "bg-blue-600/20 text-blue-400 border border-blue-500/40 shadow-[0_0_15px_rgba(59,130,246,0.2)]" 
+                        : "text-zinc-400 hover:text-foreground hover:bg-white/[0.04] border border-transparent"
+                    )}
+                    aria-label="Toggle NetSage Copilot Assistant"
+                  >
+                    <Bot size={17} className={state.isCopilotOpen ? "text-blue-400" : "text-zinc-400"} />
+                  </button>
+                </TooltipTrigger>
+                <TooltipContent side="right">
+                  <span>NetSage Copilot (Ctrl+J)</span>
+                </TooltipContent>
+              </Tooltip>
+            ) : (
+              <button
+                onClick={() => dispatch({ type: 'SET_COPILOT_OPEN', payload: !state.isCopilotOpen })}
+                className={cn(
+                  "relative flex items-center w-full rounded-xl text-xs font-medium transition-all duration-150 gap-3 px-3 py-2.5",
+                  state.isCopilotOpen 
+                    ? "bg-blue-600/20 text-blue-400 border border-blue-500/40 shadow-[0_0_15px_rgba(59,130,246,0.2)]" 
+                    : "text-zinc-400 hover:text-foreground hover:bg-white/[0.04] border border-transparent"
+                )}
+                title="Toggle NetSage Copilot Assistant"
+              >
+                <Bot size={17} className={state.isCopilotOpen ? "text-blue-400" : "text-zinc-400"} />
+                <span className="flex-1 text-left truncate font-semibold">NetSage Copilot</span>
+                <span className="px-1.5 py-0.5 rounded text-[10px] font-mono bg-blue-500/15 text-blue-400 border border-blue-500/30">
+                  AI
+                </span>
+              </button>
+            )}
+          </div>
         </nav>
 
         {/* Footer: Dedicated Pill Dock Zone & Theme */}
@@ -210,10 +320,22 @@ export default function Sidebar() {
                   </Tooltip>
                 </div>
 
-                <div className="flex items-center justify-between text-[10px] font-mono text-muted-foreground pt-1 border-t border-border/50">
-                  <span className="bg-muted/60 px-1.5 py-0.5 rounded border border-border">
-                    {state.currentModel}
-                  </span>
+                <div className="flex items-center justify-between gap-1.5 text-[10px] font-mono text-muted-foreground pt-1 border-t border-border/50">
+                  <select
+                    value={state.currentModel}
+                    onChange={(e) => {
+                      dispatch({ type: 'SET_CURRENT_MODEL', payload: e.target.value });
+                      toast.success(`Switched model to ${e.target.value}`);
+                    }}
+                    className="bg-muted/60 px-1.5 py-0.5 rounded border border-border text-[10px] font-mono text-foreground max-w-[120px] truncate cursor-pointer focus:outline-none focus:border-blue-500/50"
+                    title="Select local Ollama model"
+                  >
+                    {Array.from(new Set([state.currentModel, ...(state.availableModels || [])])).map((m) => (
+                      <option key={m} value={m} className="bg-zinc-900 text-zinc-100">
+                        {m}{(state.visionModels || []).includes(m) || /gemma-?4|vision|llava/i.test(m) ? ' [V]' : ''}
+                      </option>
+                    ))}
+                  </select>
                   
                   {/* PT Toggle */}
                   <button
@@ -233,14 +355,15 @@ export default function Sidebar() {
               <Tooltip>
                 <TooltipTrigger asChild>
                   <button 
-                    onClick={handleUndock}
+                    onClick={() => dispatch({ type: 'TOGGLE_COPILOT' })}
                     className="p-2 rounded-xl bg-card border border-border/80 flex items-center justify-center transition-all hover:border-primary/50"
+                    aria-label="NetSage AI Status"
                   >
                     <span className={cn("w-2.5 h-2.5 rounded-full", currentConfig.color, currentConfig.glow)} />
                   </button>
                 </TooltipTrigger>
                 <TooltipContent side="right">
-                  {currentConfig.label} • {state.currentModel} (Click to Undock)
+                  {currentConfig.label} • {state.currentModel} (Click to open Copilot)
                 </TooltipContent>
               </Tooltip>
             )

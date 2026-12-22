@@ -1,14 +1,15 @@
 import React, { useState, useEffect, useLayoutEffect, useRef, useCallback } from 'react';
-import { MessageSquare, X, Send, Sparkles, Terminal, ChevronRight, Bot, Trash2, Layers, Loader2, Maximize2, Minimize2, Square, Edit2, ChevronLeft, Brain } from 'lucide-react';
+import { MessageSquare, X, Send, Sparkles, Terminal, ChevronRight, Bot, Trash2, Layers, Loader2, Maximize2, Minimize2, Square, Edit2, ChevronLeft, Brain, History, Plus, Search, Clock, ImagePlus, Check, AlertCircle, Network } from 'lucide-react';
 import { Button } from './ui/button';
 import { useAppContext } from '../context/AppContext';
-import { motion, AnimatePresence } from 'motion/react';
 import { toast } from 'sonner';
 import ChatMessageContent from './ChatMessageContent';
 import { cn } from '../lib/utils';
 
-export default function ChatPanel() {
+export default function ChatPanel({ studioDocked = false }) {
   const [inputMessage, setInputMessage] = useState('');
+  const [attachedImage, setAttachedImage] = useState(null);
+  const chatFileInputRef = useRef(null);
   const [isStreaming, setIsStreaming] = useState(false);
   const [isMaximized, setIsMaximized] = useState(false);
   const [isResizing, setIsResizing] = useState(false);
@@ -27,6 +28,33 @@ export default function ChatPanel() {
   const messagesEndRef = useRef(null);
 
   const messages = state.chatMessages || [];
+  const [isHistoryOpen, setIsHistoryOpen] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
+
+  const sessions = state.chatSessions || [];
+  const currentSession = sessions.find(s => s.id === state.activeSessionId) || sessions[0];
+
+  const filteredSessions = sessions.filter(s => 
+    (s.title || '').toLowerCase().includes(searchQuery.toLowerCase()) ||
+    (s.messages || []).some(m => (m.content || '').toLowerCase().includes(searchQuery.toLowerCase()))
+  );
+
+  const handleNewChat = () => {
+    dispatch({ type: 'CREATE_NEW_CHAT_SESSION' });
+    setIsHistoryOpen(false);
+    toast.success('Started new conversation');
+  };
+
+  const handleSwitchSession = (id) => {
+    dispatch({ type: 'SWITCH_CHAT_SESSION', payload: id });
+    setIsHistoryOpen(false);
+  };
+
+  const handleDeleteSession = (e, id) => {
+    e.stopPropagation();
+    dispatch({ type: 'DELETE_CHAT_SESSION', payload: id });
+    toast.info('Conversation removed');
+  };
 
   const messagesContainerRef = useRef(null);
   const isAutoScrollEnabled = useRef(true);
@@ -63,6 +91,17 @@ export default function ChatPanel() {
     }
   }, [inputMessage]);
 
+  // Handle 'Ask Copilot' from Twin Inspector: focus input and prefill optional draft
+  useEffect(() => {
+    if (state.copilotFocusTick > 0) {
+      if (state.copilotDraft) {
+        setInputMessage(state.copilotDraft);
+        dispatch({ type: 'CLEAR_COPILOT_DRAFT' });
+      }
+      setTimeout(() => textareaRef.current?.focus(), 60);
+    }
+  }, [state.copilotFocusTick]);
+
   // Handle pending prompt passed from other components (e.g. selection or diagnosis)
   useEffect(() => {
     if (state.pendingCopilotPrompt) {
@@ -72,22 +111,28 @@ export default function ChatPanel() {
     }
   }, [state.pendingCopilotPrompt]);
 
-  // Drag-to-resize handler
+  // Drag-to-resize handler with requestAnimationFrame throttle (60fps lock, no event queue backlog)
   const startResize = useCallback((e) => {
     e.preventDefault();
     setIsResizing(true);
     const startX = e.clientX;
     const startWidth = width;
 
+    let animFrame = null;
     const onMouseMove = (moveEvent) => {
-      const delta = startX - moveEvent.clientX; // Moving mouse left increases width
-      const maxWidth = window.innerWidth - (state.isSidebarCollapsed ? 80 : 260);
-      const newWidth = Math.max(280, Math.min(maxWidth, startWidth + delta));
-      setWidth(newWidth);
+      if (animFrame) return;
+      animFrame = requestAnimationFrame(() => {
+        const delta = startX - moveEvent.clientX; // Moving mouse left increases width
+        const maxWidth = window.innerWidth - (state.isSidebarCollapsed ? 80 : 260);
+        const newWidth = Math.max(280, Math.min(maxWidth, startWidth + delta));
+        setWidth(newWidth);
+        animFrame = null;
+      });
     };
 
     const onMouseUp = (upEvent) => {
       setIsResizing(false);
+      if (animFrame) cancelAnimationFrame(animFrame);
       window.removeEventListener('mousemove', onMouseMove);
       window.removeEventListener('mouseup', onMouseUp);
       const finalDelta = startX - upEvent.clientX;
@@ -103,10 +148,10 @@ export default function ChatPanel() {
   }, [width, state.isSidebarCollapsed]);
 
   const quickPrompts = [
-    "Explain native VLAN mismatch simply",
-    "Why does OSPF get stuck in EXSTART?",
-    "What Cisco show command should I run next?",
-    "How does an inverted wildcard mask cause ACL drops?"
+    "Fix native VLAN mismatch in Digital Twin",
+    "Build a star topology with 1 switch and 4 hosts",
+    "Deploy redundant backup router R2 (HSRP)",
+    "Simulate core trunk failure in Digital Twin"
   ];
 
   const stopGeneration = () => {
@@ -120,12 +165,40 @@ export default function ChatPanel() {
     toast.info('Generation stopped');
   };
 
+  const attachChatImageFile = (file) => {
+    if (!file || !file.type.startsWith('image/')) return;
+    if (file.size > 10 * 1024 * 1024) {
+      toast.error('Image exceeds 10 MB limit.');
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      const dataUrl = String(reader.result || '');
+      const base64 = dataUrl.includes(',') ? dataUrl.split(',')[1] : dataUrl;
+      setAttachedImage({ name: file.name || 'screenshot.png', dataUrl, base64 });
+      toast.success('Screenshot attached to Copilot message');
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const handleChatPaste = (e) => {
+    if (e.clipboardData?.files && e.clipboardData.files.length > 0) {
+      const file = e.clipboardData.files[0];
+      if (file.type.startsWith('image/')) {
+        e.preventDefault();
+        attachChatImageFile(file);
+      }
+    }
+  };
+
   const sendMessage = async (textToSend, isBranch = false, branchUserIdx = null) => {
-    const query = textToSend || inputMessage;
+    const query = textToSend || inputMessage || (attachedImage ? 'Analyze this Packet Tracer screenshot and identify any network faults.' : '');
     if (!query || !query.trim() || isStreaming) return;
+    const pendingImg = attachedImage;
 
     if (!isBranch) {
       setInputMessage('');
+      setAttachedImage(null);
     }
     isAutoScrollEnabled.current = true;
 
@@ -198,6 +271,10 @@ export default function ChatPanel() {
           context: activeContext,
           history: historyPayload,
           model_name: state.currentModel,
+          images: pendingImg ? [pendingImg.base64] : undefined,
+          selected_node_id: state.selectedTwinNode?.id || null,
+          selected_edge_id: state.selectedTwinEdge?.id || null,
+          enable_twin_tools: true,
         })
       });
 
@@ -212,11 +289,16 @@ export default function ChatPanel() {
       let done = false;
 
       let lastDispatch = 0;
+      let sseBuffer = '';
+      let toolCalls = [];
+      const setBusy = (busy, label) => window.dispatchEvent(new CustomEvent('netsage:twin-busy', { detail: { busy, label } }));
       while (!done) {
         const { value, done: readerDone } = await reader.read();
         if (readerDone) break;
         const chunk = decoder.decode(value, { stream: true });
-        const lines = chunk.split('\n');
+        sseBuffer += chunk;
+        const lines = sseBuffer.split('\n');
+        sseBuffer = lines.pop() || '';
         for (const line of lines) {
           if (line.startsWith('data: ')) {
             const dataStr = line.slice(6);
@@ -231,7 +313,34 @@ export default function ChatPanel() {
                   lastDispatch = now;
                   dispatch({ type: 'UPDATE_LAST_CHAT_MESSAGE', payload: streamedAnswer });
                 }
+              } else if (event.type === 'tool_call') {
+                toolCalls = [...toolCalls, { call_id: event.call_id, tool: event.tool, args: event.args, label: event.label, status: 'running' }];
+                dispatch({ type: 'UPDATE_LAST_CHAT_TOOLCALLS', payload: toolCalls });
+                setBusy(true, event.label || event.tool);
+              } else if (event.type === 'tool_result') {
+                let idx = event.call_id ? toolCalls.findIndex(t => t.call_id === event.call_id) : -1;
+                if (idx < 0) {
+                  for (let i = toolCalls.length - 1; i >= 0; i--) { if (toolCalls[i].status === 'running') { idx = i; break; } }
+                }
+                if (idx >= 0) {
+                  toolCalls = toolCalls.map((t, i) => i === idx ? { ...t, status: event.ok ? 'done' : 'error', summary: event.summary } : t);
+                  dispatch({ type: 'UPDATE_LAST_CHAT_TOOLCALLS', payload: toolCalls });
+                }
+                setBusy(false);
+              } else if (event.type === 'packet_walk_update') {
+                dispatch({ type: 'OPEN_TOPOLOGY_MODAL' });
+                window.dispatchEvent(new CustomEvent('netsage:packet-walk', { detail: event.walk || event }));
+              } else if (event.type === 'fault_cone_update') {
+                dispatch({ type: 'OPEN_TOPOLOGY_MODAL' });
+                window.dispatchEvent(new CustomEvent('netsage:fault-cone', { detail: event.cone || event }));
+              } else if (event.type === 'topology_update') {
+                if (event.open_studio || event.open_modal || event.mutation_action === 'BUILD_TOPOLOGY') {
+                  dispatch({ type: 'OPEN_TOPOLOGY_MODAL' });
+                }
+                window.dispatchEvent(new CustomEvent('netsage:topology-updated', { detail: event }));
+                if (event.message) toast.success(event.message);
               } else if (event.type === 'done') {
+                setBusy(false);
                 done = true;
               }
             } catch (e) {
@@ -253,6 +362,7 @@ export default function ChatPanel() {
         });
       }
     } finally {
+      window.dispatchEvent(new CustomEvent('netsage:twin-busy', { detail: { busy: false } }));
       setIsStreaming(false);
       dispatch({ type: 'SET_COPILOT_STREAMING', payload: false });
       dispatch({ type: 'SET_AI_STATUS', payload: 'idle' });
@@ -293,30 +403,49 @@ export default function ChatPanel() {
     toast.info('Chat history cleared');
   };
 
-  if (!state.isCopilotOpen) return null;
+  const isOpen = state.isCopilotOpen || studioDocked;
 
   // Calculate actual width style
   const sidebarWidth = state.isSidebarCollapsed ? 64 : 240;
-  const currentWidthStyle = isMaximized 
+  const currentWidthStyle = studioDocked
+    ? '100%'
+    : isMaximized 
     ? `calc(100vw - ${sidebarWidth}px)` 
     : `${width}px`;
 
+  const selNode = state.selectedTwinNode;
+  const selEdge = state.selectedTwinEdge;
+
   return (
-    <AnimatePresence>
-      <motion.aside 
-        initial={{ width: 0, opacity: 0 }}
-        animate={{ width: currentWidthStyle, opacity: 1 }}
-        exit={{ width: 0, opacity: 0 }}
-        transition={isResizing ? { duration: 0 } : { type: "spring", stiffness: 350, damping: 30 }}
-        style={{ width: currentWidthStyle }}
-        className={cn(
-          "relative border-l border-border bg-card flex flex-col h-screen flex-shrink-0 transition-colors duration-200 shadow-2xl",
-          isMaximized && "z-20",
-          isResizing && "select-none cursor-col-resize"
-        )}
+    <aside 
+      style={studioDocked ? { contain: 'layout paint' } : { 
+        width: isOpen ? currentWidthStyle : '0px',
+        transition: isResizing ? 'none' : 'width 240ms cubic-bezier(0.16, 1, 0.3, 1), opacity 180ms ease',
+        contain: 'layout paint',
+      }}
+      className={cn(
+        "relative bg-card flex flex-col h-screen flex-shrink-0 overflow-hidden",
+        studioDocked && "w-[320px] lg:w-[360px] xl:w-[400px] shrink-0 border-r border-white/10 opacity-100 z-10",
+        isResizing ? "select-none cursor-col-resize" : "",
+        studioDocked ? "" : isOpen 
+          ? cn(
+              "opacity-100 border-l border-border shadow-2xl",
+              isMaximized ? "z-20" : "z-10"
+            ) 
+          : "opacity-0 border-l-0 pointer-events-none"
+      )}
+      aria-hidden={!isOpen}
+    >
+      {/* Locked-width inner content shell prevents child elements from reflowing or re-wrapping text during width animation */}
+      <div 
+        style={{
+          width: currentWidthStyle,
+          minWidth: (isMaximized && !studioDocked) ? '100%' : (studioDocked ? '0' : '300px'),
+        }}
+        className="h-full flex flex-col flex-shrink-0 overflow-hidden relative"
       >
         {/* Resize Handle (Left Edge) */}
-        {!isMaximized && (
+        {!isMaximized && !studioDocked && (
           <div
             onMouseDown={startResize}
             className={cn(
@@ -331,54 +460,163 @@ export default function ChatPanel() {
         )}
 
         {/* Header */}
-        <header className="h-16 flex items-center justify-between px-4 border-b border-border flex-shrink-0">
-          <div className="flex items-center gap-2.5">
-            <div className="w-7 h-7 rounded-xl bg-blue-500/10 border border-blue-500/20 flex items-center justify-center shadow-[0_0_12px_rgba(59,130,246,0.2)]">
+        <header className="h-16 flex items-center justify-between gap-1.5 px-3 border-b border-border flex-shrink-0 overflow-hidden">
+          <div className="flex items-center gap-2 min-w-0 flex-1 overflow-hidden">
+            <div className="w-7 h-7 shrink-0 rounded-xl bg-blue-500/10 border border-blue-500/20 flex items-center justify-center shadow-[0_0_12px_rgba(59,130,246,0.2)]">
               <Bot size={15} className="text-blue-400" />
             </div>
-            <div>
-              <div className="flex items-center gap-1.5">
-                <span className="font-semibold text-xs text-foreground tracking-tight block">NetSage Copilot</span>
+            <div className="min-w-0 flex-1 overflow-hidden">
+              <div className="flex items-center gap-1.5 min-w-0">
+                <span className="font-semibold text-xs text-foreground tracking-tight truncate block">
+                  {currentSession?.title || 'NetSage Copilot'}
+                </span>
+                {studioDocked && (
+                  <span className="hidden xl:inline-flex text-[10px] font-medium text-sky-400 bg-sky-500/10 px-1.5 py-0.2 rounded shrink-0">Studio Split</span>
+                )}
                 {isMaximized && (
-                  <span className="text-[10px] font-medium text-blue-400 bg-blue-500/10 px-1.5 py-0.2 rounded">Full Screen</span>
+                  <span className="text-[10px] font-medium text-blue-400 bg-blue-500/10 px-1.5 py-0.2 rounded shrink-0">Full Screen</span>
                 )}
               </div>
-              <span className="text-[10px] text-zinc-500 font-mono block -mt-0.5">Packet Tracer Assistant</span>
+              <span className="text-[10px] text-zinc-500 font-mono block -mt-0.5 truncate">
+                {sessions.length > 1 ? `${sessions.length} chats saved` : 'Packet Tracer Assistant'}
+              </span>
             </div>
           </div>
-          <div className="flex items-center gap-1">
-            {/* Fullscreen / Maximize Toggle */}
+          <div className="flex items-center gap-0.5 shrink-0">
+            {/* New Chat Button */}
             <Button
               variant="ghost"
               size="icon"
-              className="h-7 w-7 rounded-lg text-zinc-500 hover:text-white hover:bg-white/[0.06]"
-              onClick={() => setIsMaximized(!isMaximized)}
-              title={isMaximized ? "Restore size" : "Expand to full screen"}
+              className="h-7 w-7 p-1.5 shrink-0 rounded-lg text-zinc-500 hover:text-white hover:bg-white/[0.06]"
+              onClick={handleNewChat}
+              title="New Chat Conversation"
             >
-              {isMaximized ? <Minimize2 size={13} /> : <Maximize2 size={13} />}
+              <Plus size={14} />
             </Button>
+            {/* Chat History Drawer Toggle */}
+            <Button
+              variant="ghost"
+              size="icon"
+              className={cn(
+                "h-7 w-7 p-1.5 shrink-0 rounded-lg transition-colors",
+                isHistoryOpen ? "text-blue-400 bg-blue-500/15" : "text-zinc-500 hover:text-white hover:bg-white/[0.06]"
+              )}
+              onClick={() => setIsHistoryOpen(!isHistoryOpen)}
+              title="Chat History & Sessions"
+            >
+              <History size={13} />
+            </Button>
+            {/* Fullscreen / Maximize Toggle (redundant when Studio is docked) */}
+            {!studioDocked && (
+              <Button
+                variant="ghost"
+                size="icon"
+                className="h-7 w-7 p-1.5 shrink-0 rounded-lg text-zinc-500 hover:text-white hover:bg-white/[0.06]"
+                onClick={() => setIsMaximized(!isMaximized)}
+                title={isMaximized ? "Restore size" : "Expand to full screen"}
+              >
+                {isMaximized ? <Minimize2 size={13} /> : <Maximize2 size={13} />}
+              </Button>
+            )}
             {/* Clear Chat */}
             <Button
               variant="ghost"
               size="icon"
-              className="h-7 w-7 rounded-lg text-zinc-500 hover:text-white hover:bg-white/[0.06]"
+              className="h-7 w-7 p-1.5 shrink-0 rounded-lg text-zinc-500 hover:text-white hover:bg-white/[0.06]"
               onClick={handleClearChat}
-              title="Clear Conversation"
+              title="Clear Active Conversation"
             >
               <Trash2 size={13} />
             </Button>
             {/* Close Copilot */}
+            {studioDocked ? (
+              <Button
+                variant="ghost"
+                size="icon"
+                className="h-7 w-7 p-1.5 shrink-0 rounded-lg text-zinc-500 hover:text-white hover:bg-white/[0.06]"
+                onClick={() => dispatch({ type: 'SET_STUDIO_FULLSCREEN', payload: true })}
+                title="Hide chat (Studio fullscreen)"
+              >
+                <Maximize2 size={14} />
+              </Button>
+            ) : (
             <Button 
               variant="ghost" 
               size="icon" 
-              className="h-7 w-7 rounded-lg text-zinc-500 hover:text-white hover:bg-white/[0.06]" 
+              className="h-7 w-7 p-1.5 shrink-0 rounded-lg text-zinc-500 hover:text-white hover:bg-white/[0.06]" 
               onClick={() => dispatch({ type: 'SET_COPILOT_OPEN', payload: false })}
               title="Close Copilot"
             >
               <X size={14} />
             </Button>
+            )}
           </div>
         </header>
+
+        {/* In-Copilot Chat Sessions Drawer */}
+        {isHistoryOpen && (
+          <div className="border-b border-border bg-card/95 backdrop-blur p-3 space-y-2.5 animate-in slide-in-from-top-2 duration-200">
+            <div className="flex items-center justify-between">
+              <span className="text-[11px] font-semibold text-foreground flex items-center gap-1.5">
+                <History size={12} className="text-blue-400" />
+                Chat History ({sessions.length})
+              </span>
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={handleNewChat}
+                className="h-6 px-2 text-[10px] text-blue-400 hover:text-blue-300 hover:bg-blue-500/10 gap-1 rounded-md"
+              >
+                <Plus size={11} /> New Chat
+              </Button>
+            </div>
+            <div className="relative">
+              <Search size={12} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-zinc-500" />
+              <input
+                type="text"
+                placeholder="Search conversations..."
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                className="w-full bg-zinc-900/60 border border-border rounded-lg pl-7 pr-2.5 py-1 text-xs text-foreground placeholder:text-zinc-600 focus:outline-none focus:border-blue-500/40"
+              />
+            </div>
+            <div className="max-h-48 overflow-y-auto space-y-1 scrollbar-mini pr-0.5">
+              {filteredSessions.length === 0 ? (
+                <div className="p-3 text-center text-zinc-500 text-[11px]">No conversations match your search</div>
+              ) : (
+                filteredSessions.map((s) => {
+                  const isActive = s.id === state.activeSessionId;
+                  const msgCount = s.messages ? s.messages.filter(m => m.role !== 'system').length : 0;
+                  return (
+                    <div
+                      key={s.id}
+                      onClick={() => handleSwitchSession(s.id)}
+                      className={cn(
+                        "group flex items-center justify-between px-2.5 py-1.5 rounded-lg cursor-pointer transition-colors text-xs",
+                        isActive ? "bg-blue-500/15 border border-blue-500/30 text-blue-300" : "hover:bg-white/[0.04] text-zinc-400 hover:text-zinc-200"
+                      )}
+                    >
+                      <div className="flex items-center gap-2 overflow-hidden flex-1 mr-2">
+                        <MessageSquare size={12} className={isActive ? "text-blue-400 flex-shrink-0" : "text-zinc-600 flex-shrink-0"} />
+                        <span className="truncate text-[11px] font-medium">{s.title}</span>
+                      </div>
+                      <div className="flex items-center gap-1 flex-shrink-0">
+                        <span className="text-[9px] text-zinc-500 font-mono">{msgCount} msgs</span>
+                        <button
+                          onClick={(e) => handleDeleteSession(e, s.id)}
+                          className="opacity-0 group-hover:opacity-100 p-0.5 hover:text-rose-400 text-zinc-500 transition-opacity ml-1"
+                          title="Delete conversation"
+                        >
+                          <Trash2 size={11} />
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })
+              )}
+            </div>
+          </div>
+        )}
 
         {/* Message Thread */}
         <div className="flex-1 p-4 overflow-y-auto space-y-4 font-sans scrollbar-mini">
@@ -442,6 +680,29 @@ export default function ChatPanel() {
                         isMaximized && !isUser ? 'max-w-full w-full' : 'max-w-[92%]'
                       )}
                     >
+                      {!isUser && msg.toolCalls?.length > 0 && (
+                        <div className="mb-2 flex flex-col gap-1">
+                          {msg.toolCalls.map((tc, ti) => (
+                            <div
+                              key={tc.call_id || ti}
+                              className={cn(
+                                "flex items-start gap-1.5 px-2 py-1 rounded-lg border text-[10px] font-mono",
+                                tc.status === 'running' && "border-sky-500/30 bg-sky-500/10 text-sky-300",
+                                tc.status === 'done' && "border-emerald-500/30 bg-emerald-500/10 text-emerald-300",
+                                tc.status === 'error' && "border-rose-500/30 bg-rose-500/10 text-rose-300"
+                              )}
+                            >
+                              {tc.status === 'running' ? <Loader2 size={11} className="animate-spin mt-0.5 flex-shrink-0" />
+                                : tc.status === 'error' ? <AlertCircle size={11} className="mt-0.5 flex-shrink-0" />
+                                : <Check size={11} className="mt-0.5 flex-shrink-0" />}
+                              <span className="min-w-0 break-words">
+                                <span className="font-semibold">{tc.label || tc.tool}</span>
+                                {tc.summary && <span className="opacity-80"> · {tc.summary}</span>}
+                              </span>
+                            </div>
+                          ))}
+                        </div>
+                      )}
                       <ChatMessageContent content={msg.content} isUser={isUser} />
                       
                       {/* Action Buttons on Hover for User Messages */}
@@ -538,14 +799,56 @@ export default function ChatPanel() {
         </div>
 
         {/* Input Footer */}
-        <div className="p-3.5 border-t border-border bg-muted/20 flex-shrink-0">
+        <div className="p-3.5 border-t border-border bg-muted/20 flex-shrink-0 space-y-2">
+          {(selNode || selEdge) && (
+            <div className="flex items-center gap-2 px-2 py-1 rounded-xl bg-sky-500/10 border border-sky-500/30 text-sky-200 text-[11px]">
+              <Network size={12} className="text-sky-400 flex-shrink-0" />
+              <span className="truncate flex-1">
+                {selNode
+                  ? `Talking about: ${selNode.label || selNode.id}${selNode.type || selNode.building ? ` (${[selNode.type, selNode.building].filter(Boolean).join(' · ')})` : ''}`
+                  : `Link: ${selEdge.source} ↔ ${selEdge.target}`}
+              </span>
+              <button onClick={() => dispatch({ type: 'CLEAR_TWIN_SELECTION' })} className="p-0.5 hover:text-white" title="Clear selection">
+                <X size={12} />
+              </button>
+            </div>
+          )}
+          {attachedImage && (
+            <div className={cn("flex items-center gap-2 px-2 py-1 rounded-xl bg-violet-500/10 border border-violet-500/30 text-violet-200 text-[11px]", isMaximized && "max-w-4xl mx-auto")}>
+              <img src={attachedImage.dataUrl} alt={attachedImage.name} className="w-7 h-7 rounded-lg object-cover border border-violet-400/30" />
+              <span className="font-mono truncate flex-1">{attachedImage.name}</span>
+              <button onClick={() => setAttachedImage(null)} className="p-0.5 hover:text-white" title="Remove image">
+                <X size={12} />
+              </button>
+            </div>
+          )}
           <div className={cn("flex items-end gap-2 p-1.5 rounded-xl bg-background border border-border focus-within:border-primary/50 transition-colors shadow-inner", isMaximized && "max-w-4xl mx-auto")}>
+            <input
+              ref={chatFileInputRef}
+              type="file"
+              accept="image/*"
+              onChange={(e) => {
+                if (e.target.files?.[0]) attachChatImageFile(e.target.files[0]);
+                e.target.value = '';
+              }}
+              className="hidden"
+            />
+            <button
+              type="button"
+              onClick={() => chatFileInputRef.current?.click()}
+              disabled={isStreaming}
+              title="Attach screenshot for Vision / OCR"
+              className="h-7 w-7 flex items-center justify-center rounded-lg text-muted-foreground hover:text-foreground hover:bg-muted/60 flex-shrink-0 mb-0.5 transition-colors"
+            >
+              <ImagePlus size={13} />
+            </button>
             <textarea 
               ref={textareaRef}
               rows={1}
-              placeholder="Ask Copilot... (Shift+Enter for newline)" 
+              placeholder="Ask Copilot or paste image..." 
               value={inputMessage}
               disabled={isStreaming}
+              onPaste={handleChatPaste}
               onChange={(e) => setInputMessage(e.target.value)}
               onKeyDown={(e) => {
                 if (e.key === 'Enter' && !e.shiftKey) {
@@ -553,7 +856,7 @@ export default function ChatPanel() {
                   sendMessage();
                 }
               }}
-              className="w-full text-xs bg-transparent px-2.5 py-1.5 text-foreground placeholder:text-muted-foreground focus:outline-none resize-none overflow-y-auto h-[34px] min-h-[34px] scrollbar-none leading-relaxed" 
+              className="w-full text-xs bg-transparent px-1.5 py-1.5 text-foreground placeholder:text-muted-foreground focus:outline-none resize-none overflow-y-auto h-[34px] min-h-[34px] scrollbar-none leading-relaxed" 
               style={{ maxHeight: '180px' }}
             />
             {isStreaming ? (
@@ -567,7 +870,7 @@ export default function ChatPanel() {
             ) : (
               <Button 
                 size="icon" 
-                disabled={!inputMessage.trim()}
+                disabled={!inputMessage.trim() && !attachedImage}
                 className="h-7 w-7 rounded-lg bg-blue-600 hover:bg-blue-500 text-white flex-shrink-0 disabled:opacity-40 shadow-sm mb-0.5" 
                 onClick={() => sendMessage()}
               >
@@ -576,7 +879,7 @@ export default function ChatPanel() {
             )}
           </div>
         </div>
-      </motion.aside>
-    </AnimatePresence>
+      </div>
+    </aside>
   );
 }

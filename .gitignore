@@ -1,4 +1,4 @@
-﻿# Python & Virtual Environments
+# Python & Virtual Environments
 __pycache__/
 *.py[cod]
 *$py.class
@@ -23,6 +23,7 @@ responsible_ai_log.csv
 frontend/node_modules/
 frontend/dist/
 frontend/.vite/
+static/
 npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
@@ -47,3 +48,30 @@ tesseract/
 
 # Start script
 start.bat
+
+# PowerPoint Working Drafts (Keep only official Academic PPT)
+docs/NetSage_AI_Synopsis_DarkTheme.pptx
+docs/NetSage_AI_Synopsis_Deck.pptx
+docs/NetSage_AI_Synopsis_Deck_Dark.pptx
+docs/NetSage_AI_Synopsis_Final.pptx
+docs/NetSage_AI_Synopsis_Presentation.pptx
+
+# Local Distilled GGUF Weights & Runtime Artifacts
+*.gguf
+models/*.gguf
+models/
+netsage_audit.db
+netsage_rag_kb.db
+*.lnk
+playwright_test_verified.png
+
+# Local Workspace Hygiene & Research/Eval Artifacts
+scratch/
+PROJECT_STATE.md
+PROGRESS.md
+docs/presentation_3_database_design/
+# Private distillation pipeline, datasets & raw eval traces (not published)
+training/*
+!training/__init__.py
+!training/prompts.py
+!training/build_campus_and_rag_benchmarks.py
